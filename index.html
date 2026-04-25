@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kindle Cloud Flashcards</title>
+    <style>
+        body { background: #fff; color: #000; font-family: sans-serif; text-align: center; margin: 0; padding: 10px; }
+        #deck-list, #card-view, #loading { display: none; }
+        .btn { display: inline-block; padding: 20px; margin: 10px; border: 3px solid #000; background: #fff; font-size: 22px; font-weight: bold; cursor: pointer; border-radius: 8px; width: 80%; }
+        .btn-small { padding: 15px; font-size: 18px; width: auto; min-width: 120px; }
+        #card-content { font-size: 32px; font-weight: bold; margin: 40px 10px; min-height: 180px; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+        .answer-text { font-size: 26px; font-weight: normal; margin-top: 25px; padding-top: 25px; border-top: 2px dashed #000; width: 100%; }
+    </style>
+</head>
+<body>
+    <div id="loading"><h1>Đang tải dữ liệu...</h1></div>
+
+    <div id="deck-list">
+        <h1>My Decks</h1>
+        <div id="decks-container"></div>
+        <button class="btn btn-small" onclick="fetchData()" style="margin-top:20px;">Làm mới từ Cloud</button>
+    </div>
+
+    <div id="card-view">
+        <h2 id="deck-title" style="font-size: 18px; border-bottom: 2px solid #000; padding-bottom: 5px;"></h2>
+        <div id="card-content"></div>
+        <div id="answer-btn-container"><button class="btn" onclick="showAnswer()">XEM ĐÁP ÁN</button></div>
+        <div id="eval-btn-container" style="display:none;">
+            <button class="btn btn-small" onclick="markCard(false)">CHƯA THUỘC</button>
+            <button class="btn btn-small" onclick="markCard(true)">ĐÃ THUỘC</button>
+        </div>
+        <button class="btn btn-small" onclick="showDecks()" style="margin-top: 40px; border-width: 1px;">Quay lại</button>
+    </div>
+
+    <script>
+        // THAY URL CỦA BẠN VÀO ĐÂY
+        var API_URL = "https://script.google.com/macros/s/AKfycbxCUkxohheUYqSBybZQDzkz87dkZXAmOQ70gij0PR9RHKRd8XR9oMDg1x_6TKi51pWs/exec";
+        
+        var flashcardData = {};
+        var currentDeck = [];
+        var activeDeckName = "";
+        var progressTracker = JSON.parse(localStorage.getItem('kindle_progress')) || {};
+
+        function fetchData() {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('deck-list').style.display = 'none';
+            
+            var xhr = new XMLHttpRequest();
+            xhr.open("GET", API_URL, true);
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState == 4 && xhr.status == 200) {
+                    flashcardData = JSON.parse(xhr.responseText);
+                    document.getElementById('loading').style.display = 'none';
+                    renderDecks();
+                }
+            };
+            xhr.send();
+        }
+
+        function renderDecks() {
+            var container = document.getElementById('decks-container');
+            container.innerHTML = '';
+            for (var deckName in flashcardData) {
+                var memorized = progressTracker[deckName] ? progressTracker[deckName].length : 0;
+                var total = flashcardData[deckName].length;
+                var btn = document.createElement('button');
+                btn.className = 'btn';
+                btn.innerHTML = deckName + '<br><span style="font-size:14px;">(' + memorized + '/' + total + ')</span>';
+                btn.onclick = (function(n) { return function() { startDeck(n); }; })(deckName);
+                container.appendChild(btn);
+            }
+            document.getElementById('deck-list').style.display = 'block';
+        }
+
+        function startDeck(deckName) {
+            activeDeckName = deckName;
+            var original = flashcardData[deckName];
+            var memorizedIndices = progressTracker[deckName] || [];
+            currentDeck = [];
+            for (var i = 0; i < original.length; i++) {
+                if (memorizedIndices.indexOf(i) === -1) {
+                    var card = JSON.parse(JSON.stringify(original[i]));
+                    card.idx = i;
+                    currentDeck.push(card);
+                }
+            }
+            document.getElementById('deck-list').style.display = 'none';
+            document.getElementById('card-view').style.display = 'block';
+            document.getElementById('deck-title').innerHTML = deckName;
+            nextCard();
+        }
+
+        function nextCard() {
+            if (currentDeck.length === 0) {
+                document.getElementById('card-content').innerHTML = "Đã xong!";
+                document.getElementById('answer-btn-container').style.display = 'none';
+                return;
+            }
+            document.getElementById('card-content').innerHTML = currentDeck[0].front;
+            document.getElementById('answer-btn-container').style.display = 'block';
+            document.getElementById('eval-btn-container').style.display = 'none';
+        }
+
+        function showAnswer() {
+            document.getElementById('card-content').innerHTML += '<div class="answer-text">' + currentDeck[0].back + '</div>';
+            document.getElementById('answer-btn-container').style.display = 'none';
+            document.getElementById('eval-btn-container').style.display = 'block';
+        }
+
+        function markCard(ok) {
+            var card = currentDeck.shift();
+            if (ok) {
+                if (!progressTracker[activeDeckName]) progressTracker[activeDeckName] = [];
+                progressTracker[activeDeckName].push(card.idx);
+                localStorage.setItem('kindle_progress', JSON.stringify(progressTracker));
+            } else {
+                currentDeck.push(card);
+            }
+            nextCard();
+        }
+
+        function showDecks() { renderDecks(); document.getElementById('card-view').style.display = 'none'; }
+
+        window.onload = fetchData;
+    </script>
+</body>
+</html>
